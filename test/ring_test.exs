@@ -997,3 +997,60 @@ defmodule ExHashRing.Ring.Operations.Test do
     end
   end
 end
+
+defmodule ExHashRing.Ring.AtomNames.Test do
+  use ExUnit.Case
+
+  alias ExHashRing.Ring
+
+  @atom_nodes [:node_a, :node_b, :node_c]
+
+  setup do
+    name = :"ExHashRing.Ring.AtomNames.Test.#{:erlang.unique_integer([:positive])}"
+    {:ok, pid} = Ring.start_link(name: name, nodes: @atom_nodes)
+
+    [name: name, pid: pid]
+  end
+
+  test "get_nodes/1 returns the atom names unchanged", %{name: name} do
+    assert {:ok, @atom_nodes} = Ring.get_nodes(name)
+  end
+
+  test "get_nodes_with_replicas/1 pairs atom names with the default replica count", %{name: name} do
+    {:ok, nodes_with_replicas} = Ring.get_nodes_with_replicas(name)
+
+    assert Enum.all?(nodes_with_replicas, fn {node_name, _replicas} -> is_atom(node_name) end)
+    assert Enum.map(nodes_with_replicas, fn {node_name, _replicas} -> node_name end) == @atom_nodes
+  end
+
+  test "find_node/2 resolves keys to one of the atom nodes", %{name: name} do
+    for key <- ["alpha", "beta", "gamma", 1, :some_key] do
+      assert {:ok, node_name} = Ring.find_node(name, key)
+      assert node_name in @atom_nodes
+    end
+  end
+
+  test "find_nodes/3 returns atom nodes", %{name: name} do
+    {:ok, found} = Ring.find_nodes(name, "some-key", 3)
+
+    assert length(found) == 3
+    assert Enum.all?(found, &(&1 in @atom_nodes))
+  end
+
+  test "add_node/2 and remove_node/2 work with atom names", %{name: name} do
+    assert {:ok, nodes} = Ring.add_node(name, :node_d)
+    assert {:node_d, _replicas} = List.keyfind(nodes, :node_d, 0)
+    assert {:ok, nodes} = Ring.get_nodes(name)
+    assert :node_d in nodes
+
+    assert {:ok, _nodes} = Ring.remove_node(name, :node_d)
+    assert {:ok, nodes} = Ring.get_nodes(name)
+    refute :node_d in nodes
+  end
+
+  test "overrides can point at atom names", %{name: name} do
+    {:ok, _} = Ring.set_overrides(name, %{"pinned-key" => [:node_b]})
+
+    assert {:ok, :node_b} = Ring.find_node(name, "pinned-key")
+  end
+end

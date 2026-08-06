@@ -145,10 +145,42 @@ defmodule ExHashRing.Node.Test do
     end
   end
 
+  describe "expand/2 with non-binary names" do
+    test "handles atom names and preserves them as atoms" do
+      nodes = [:"test-node-a", :"test-node-b"]
+
+      expanded = Node.expand(nodes, 5)
+      counts = counts(expanded)
+
+      assert Map.get(counts, :"test-node-a") == 5
+      assert Map.get(counts, :"test-node-b") == 5
+
+      # The name in each virtual node is the original atom, not a stringified copy.
+      assert Enum.all?(expanded, fn {_hash, name} -> is_atom(name) end)
+    end
+
+    test "handles a mix of atom and binary names" do
+      nodes = [:atom_node, "binary_node", {:atom_tuple_node, 3}]
+
+      counts =
+        nodes
+        |> Node.expand(5)
+        |> counts()
+
+      assert Map.get(counts, :atom_node) == 5
+      assert Map.get(counts, "binary_node") == 5
+      assert Map.get(counts, :atom_tuple_node) == 3
+    end
+  end
+
   describe "normalize/2" do
     test "ignores replicas argument for Node.t()" do
       node = {"test-node", 100}
       assert node == Node.normalize(node, 200)
+    end
+
+    test "wraps an atom name and preserves it as an atom" do
+      assert {:test_node, 200} = Node.normalize(:test_node, 200)
     end
 
     test "uses replicas argument for Node.name()" do
