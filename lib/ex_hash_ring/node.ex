@@ -7,8 +7,14 @@ defmodule ExHashRing.Node do
 
   @typedoc """
   Nodes are uniquely identified in the ring by their name.
+
+  A name can be any term that implements the `String.Chars` protocol (for example a binary, an
+  atom, or an integer).  The name is preserved as-is: whatever term is provided is the term that
+  will be returned by lookups.  Note that uniqueness is determined by the term's string
+  representation, so terms that stringify identically (e.g. `:foo` and `"foo"`) will collide on
+  the ring.
   """
-  @type name :: binary()
+  @type name :: String.Chars.t()
 
   @typedoc """
   Replicas is a count of how many times a Node should be placed into a Ring.
