@@ -682,8 +682,15 @@ defmodule ExHashRing.Ring do
     # Write the items into the table for this generation
     :ets.insert(state.table, items)
 
-    # Add the new size to the sizes
-    sizes = [Enum.count(nodes) | state.sizes]
+    # Add the new size to the sizes, this must match the number of distinct nodes that can be found
+    # in the table.  Nodes without replicas aren't in the table, and nodes can be defined repeatedly.
+    size =
+      nodes
+      |> Enum.reject(&match?({_name, 0}, &1))
+      |> Enum.uniq_by(fn {name, _replicas} -> name end)
+      |> Enum.count()
+
+    sizes = [size | state.sizes]
 
     # Truncate sizes to fit into depth
     sizes = Enum.take(sizes, state.depth)
