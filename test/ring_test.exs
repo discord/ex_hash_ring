@@ -937,6 +937,27 @@ defmodule ExHashRing.Ring.Operations.Test do
       assert Enum.count(nodes) == 3
     end
 
+    test "returns the nodes with replicas when the ring also has nodes without replicas", %{name: name} do
+      assert {:ok, _} = Ring.set_nodes(name, [{"a", 512}, {"b", 0}, {"c", 512}])
+
+      assert {:ok, nodes} = find_nodes_with_timeout(name, "test-key", 3)
+      assert Enum.sort(nodes) == ["a", "c"]
+    end
+
+    test "returns an error when none of the nodes have replicas", %{name: name} do
+      assert {:ok, _} = Ring.set_nodes(name, [{"a", 0}, {"b", 0}])
+
+      assert {:error, :invalid_ring} = find_nodes_with_timeout(name, "test-key", 1)
+      assert {:error, :invalid_ring} = Ring.find_node(name, "test-key")
+    end
+
+    test "returns every node once when a node is defined repeatedly", %{name: name} do
+      assert {:ok, _} = Ring.set_nodes(name, ["a", "b", "a"])
+
+      assert {:ok, nodes} = find_nodes_with_timeout(name, "test-key", 3)
+      assert Enum.sort(nodes) == ["a", "b"]
+    end
+
     test "handles overrides that do not appear in the ring when overrides fully cover the ring", %{name: name, pid: pid} do
       assert {:ok, _} = Ring.set_overrides(pid, %{"test-key" => ["a", "b", "c", "d"]})
 
@@ -959,6 +980,16 @@ defmodule ExHashRing.Ring.Operations.Test do
       assert {:ok, nodes} = Ring.find_nodes(name, "test-key", 5)
 
       ["a", "d", _, _] = nodes
+    end
+  end
+
+  # Fails instead of blocking the whole suite if the search doesn't terminate
+  defp find_nodes_with_timeout(name, key, num) do
+    task = Task.async(fn -> Ring.find_nodes(name, key, num) end)
+
+    case Task.yield(task, 1_000) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result
+      nil -> flunk("find_nodes/3 did not terminate")
     end
   end
 
